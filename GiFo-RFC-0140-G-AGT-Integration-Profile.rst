@@ -5,10 +5,10 @@ GiFo-RFC 0140: G-AGT Integration Profile - Combined Credential- and Platform-bou
 :Document: GiFo-Request for Comments: 0140
 :Authors: G. Wehberg, C. Pinkel and the Architecture Working Group of Gimel Foundation
 :Organization: Gimel Foundation gGmbH i.G.
-:Obsoletes: 1.2.1 (17. April 2026)
+:Obsoletes: 1.2.2 (16. October 2026)
 :Category: Standards Track
-:Version: 1.2.2 (for review)
-:Date: 16 October 2026
+:Version: 1.2.3 (for review)
+:Date: 4 November 2026
 
 Abstract
 ========
@@ -3457,6 +3457,9 @@ Reviewed paths:
 • examples/spiffe-token-exchange-demo/README.md
 
 Versioned documentation and the pinned repository examples are separate evidence sets. Qualification verifies the actual deployed release, configuration, extension protocol, and interfaces rather than assuming equivalence.
+
+
+
 
 
 
