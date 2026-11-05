@@ -131,6 +131,9 @@ Table of Contents
 11. Security Considerations
 
 Appendix A. NVIDIA OpenShell and Sentry Integration Cookbook (Informative)
+Appendix B. Siemens Mendix–GAuth Integration Cookbook (Informative)
+
+
 
 
 1. Scope
@@ -3460,6 +3463,690 @@ Versioned documentation and the pinned repository examples are separate evidence
 
 
 
+
+Appendix B. Siemens Mendix–GAuth Integration Cookbook (Informative)
+=================================================================
+
+B.1 Purpose and scope
+--------------------
+
+This appendix describes a proposed integration of Gimel Auth (GAuth) with Mendix agentic applications. Mendix supplies application orchestration, business logic and platform permissions. GAuth supplies independently verifiable, task-scoped delegated authority. A protected action proceeds only when both the mandate and the platform permit that exact action.
+
+The integration covers local microflow tools, outbound and inbound Model Context Protocol (MCP) tools, and delayed execution through workflows or background jobs. It also addresses protected-data disclosure, approval, revocation, budget accounting, duplicate suppression and audit evidence.
+
+The reference business operation is creation of a maintenance purchase requisition. Ordering, payment, supplier communication and machinery control are outside that operation's authority.
+
+This is an informative integration design, not a claim of a shipped connector, vendor validation or deployment conformance. Proposed object names and adapter contracts are illustrative. Requirements stated here describe this design; the governing RFC requirements remain authoritative.
+
+B.2 Complementary authority and platform controls
+-------------------------------------------------
+
+B.2.1 Terms
+~~~~~~~~~~~
+
+.. list-table::
+   :header-rows: 1
+
+   * - Term
+     - Meaning
+   * - Principal
+     - Human or organisation granting bounded authority.
+   * - Agent
+     - Identified software actor acting under that authority.
+   * - Mandate
+     - Signed authority credential identifying the agent, allowed actions and resources, limits, validity and delegation/revocation context.
+   * - Power-PEP
+     - GAuth enforcement component evaluating delegated authority.
+   * - Phase 1
+     - Evaluation of the mandate and its current validity for the exact action.
+   * - Phase 2
+     - Separate deterministic platform-policy evaluation of that action.
+   * - CCPE
+     - Combined Credential- and Platform-Bound Enforcement.
+   * - Action digest
+     - Hash of a defined canonical representation binding the action, arguments and trusted execution context.
+
+A mandate credential is not, by itself, a guarantee of legal validity in every jurisdiction.
+
+B.2.2 S1: platform-native enforcement
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+An S1 deployment relies on platform identity, roles, scopes, business rules and application controls without a separately enforced principal-signed mandate. These controls can provide real access enforcement, least privilege, approvals and guardrails. S1 does not mean monitoring only, and does not necessarily give an agent all of a human user's permissions.
+
+Standing platform permissions nevertheless differ from task-specific authority. A Mendix account may be permitted to create requisitions for several plants, while the current assignment authorises one agent to act only for one work order at one plant.
+
+B.2.3 S2: preserve two independent authority artefacts
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The S2 design retains:
+
+1. A principal-rooted mandate evaluated by GAuth.
+2. A separate platform credential or capability evaluated under Mendix/customer platform policy.
+
+For every protected action, Phase 1 precedes the qualifying Phase 2 evaluation. Both decisions and the dispatched operation bind the same subject, principal, tenant, resources and action arguments.
+
+Mendix retains orchestration and application enforcement. GAuth adds the task-specific authority boundary. Neither replaces the other, and neither can override the other's denial.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Phase 1
+     - Phase 2
+     - Result
+   * - ``DENY``
+     - Not evaluated
+     - No execution.
+   * - ``PERMIT``
+     - ``ALLOW``
+     - Execute only the evaluated action.
+   * - ``CONSTRAIN``
+     - ``ALLOW``
+     - Execute only with every constraint enforced.
+   * - ``PERMIT`` or ``CONSTRAIN``
+     - ``DENY``
+     - No execution.
+   * - Any
+     - Required evidence missing, stale, malformed or unavailable
+     - No execution.
+   * - Passing mandate evaluation
+     - Approval pending
+     - No execution; reevaluate after approval.
+
+S2 is the conformant structural target under RFC 0050, not merely a later stage of S1. S3 merges mandate and platform credential without operable two-phase separation and is not the next step after S2. Adding a mandate identifier to a prompt or OAuth token does not establish S2.
+
+TLS, workload authentication, request-size limits and tenant routing can precede Phase 1. They are ingress protections, not the qualifying Phase 2 verdict. Similarly, an earlier confirmation screen does not replace the post-Phase-1 policy and approval check.
+
+B.3 Runtime prerequisites and enforcement boundary
+-------------------------------------------------
+
+B.3.1 Version baseline
+~~~~~~~~~~~~~~~~~~~~~~
+
+The reviewed Agents Kit 2 documentation requires Studio Pro 11.12 or above. Mendix Release 11.16 identifies Agent Editor Extension 2.6.0 and MCP Server 5.4.0 for its described MCP OAuth feature [B-M1, B-M5, B-M8].
+
+These are documentation baselines, not a tested compatibility matrix. Pin the exact runtime, Agent Commons, GenAI Commons, LLM connector, MCP Client/Server and Agent Editor versions. Record package digests, protocol versions, agent/tool schemas and application revision.
+
+Agent Commons supplies agent invocation, model selection, microflow/MCP tools, knowledge bases and runtime versions. Tool calling can execute multiple model-proposed calls; each actual invocation needs an enforcement gate. Tool microflows accept primitive parameters and optionally ``Request``/``Tool`` objects, and return a String [B-M1, B-M2].
+
+Development-time assistance is not evidence of a runtime enforcement hook.
+
+B.3.2 Mendix access-control considerations
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The documented runtime behaviour affects the security boundary:
+
+- Function microflows run in the current user's context without enforcing entity access; explicit user-scoped retrieval is required [B-M2].
+- General microflow ``Apply entity access`` is disabled by default [B-M3].
+- ``Allowed roles`` is checked for client execution, but not for one microflow calling another [B-M3].
+- Microflow concurrent-execution restrictions apply to a single node, not the entire cluster [B-M3].
+- MCP Server authentication returns a ``System.User`` used for subsequent session prompt/tool execution [B-M5].
+
+Enable applicable entity-access settings and implement explicit principal, tenant, resource and business-entitlement checks. Check read, create, update, delete and writable-attribute permissions. Inspect nested microflows, Java actions and external connections for system-context elevation.
+
+Do not assume a general microflow setting overrides the documented function-calling behaviour. Test the actual agent, MCP and background execution paths with unauthorised users and foreign-tenant identifiers.
+
+B.3.3 Qualifying Phase 2 capabilities
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+RFC 0140 requires more than ordinary role checks: deterministic policy evaluation, four execution privilege rings, deterministic 0–1000/five-tier trust scoring, capability enforcement and a kill switch. The reviewed Mendix documentation does not establish the complete contract natively.
+
+Two implementation configurations are possible:
+
+- **Bridge:** Mendix and customer-controlled governance components supply the qualifying platform-bound evaluator. GAuth runs first; the evaluator then applies the exact action and authority ceiling.
+- **Engine:** GAuth hosts the required Phase 2 capabilities. Mendix remains the orchestrator/tool host and retains its additional application controls.
+
+Identify the actual implementation and evidence for each required capability. Relabelling roles as rings, inventing scores or thresholding an LLM judgement does not establish conformance. S2 separation alone does not establish full CCPE-A qualification.
+
+Until the complete contract is evidenced, the deployment is a GAuth-gated Mendix integration pilot with CCPE-A conformance not established.
+
+B.4 Components and action sequence
+----------------------------------
+
+.. list-table::
+   :header-rows: 1
+
+   * - Component
+     - Responsibility
+   * - Mandate issuer
+     - Grant, narrow, revoke and renew authority.
+   * - Protected tool wrapper
+     - Resolve trusted context; validate and freeze the action; enforce ordered decisions.
+   * - GAuth Power-PEP
+     - Evaluate credentials, mandate state, delegation, scope and budget.
+   * - Platform-policy evaluator
+     - Apply current deterministic application/governance policy independently.
+   * - Evidence/dispatch service
+     - Persist decisions, reserve unique operations and track outcomes durably.
+   * - Protected target adapter
+     - Hold target credentials; verify dispatch authority; enforce target permissions and idempotency.
+
+The execution sequence is:
+
+.. code:: text
+
+   Agent / workflow
+       |
+       v
+   Protected tool wrapper
+       |-- Resolve trusted context
+       |-- Validate and freeze exact action
+       |-- Phase 1: GAuth mandate evaluation
+       |       DENY / error ------------------------> STOP
+       |-- Phase 2: current platform-policy evaluation
+       |       DENY / pending / error -------------> STOP
+       |-- Enforce constraints and check freshness
+       |-- Finalise budget and durable decision/dispatch state
+       |       Required persistence fails --------> STOP
+       v
+   Protected target adapter
+       |-- Verify bound dispatch authorisation
+       |-- Execute once or resolve existing operation
+       v
+   Persist outcome and reconcile accounting
+       |
+       v
+   Return minimised, authorised result
+
+An agent-start check is insufficient. Every protected tool operation, resumed job and subsequent action must pass the appropriate execution gate.
+
+B.5 Microflow integration
+------------------------
+
+B.5.1 Protected state
+~~~~~~~~~~~~~~~~~~~~
+
+Create a customer-owned integration module. The following names are proposed application objects, not existing Marketplace modules:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Object
+     - Required content
+   * - ``AuthorityBinding``
+     - Principal, agent, tenant, mandate reference/version and invocation/workload association.
+   * - ``ActionAttempt``
+     - Immutable action snapshot, digest, versions, correlation ID and attempt ID.
+   * - ``ApprovalRecord``
+     - Action digest, entitled approver, policy version and expiry.
+   * - ``PolicyDecision``
+     - Explicit verdict, reason, policy version and qualifying evidence.
+   * - ``DispatchRecord``
+     - Operation/idempotency key, action digest, target reference and execution state.
+
+Prevent browser and model writes to authority and decision state. Separate agent configuration administrators, mandate issuers, approvers and operators. Editing an agent definition must not grant authority or expose target credentials.
+
+REST mappings may use non-persistable entities. Lifecycle, approval and dispatch state require durable storage. A Mendix object commit inside an uncommitted transaction does not establish crash-safe persistence.
+
+B.5.2 Trusted invocation binding
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Resolve authority from authenticated server-side state:
+
+- Tenant from a validated session/workload mapping.
+- Principal from the authenticated identity and recorded mandate grant.
+- Agent subject from a registered workload binding matching the credential.
+- Mandate from a protected reference validated by GAuth.
+- Resource from a canonical identifier with tenant ownership checks.
+- Amount from validated integer minor units and an explicit currency.
+- Tool and target from a pinned, approved deployment inventory.
+
+Do not accept authority from prompt text, model-supplied identities, arbitrary URLs or a bare object identifier.
+
+Where the signature accepts GenAI Commons ``Request``, resolve an invocation-specific binding through a tested server-side association. Request-object availability is documented; native mandate association and preservation across copied/resumed requests are not established.
+
+Do not maintain a single mutable "current mandate" per user or MCP session. Concurrent tasks can have different authority. If trustworthy context cannot be carried through a connector, use a supported custom dispatch integration or disable that path.
+
+Background jobs carry a protected binding reference and authenticate their worker. A scheduler's system account does not replace the originating principal.
+
+B.5.3 Protected tool wrapper
+~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Example tool-compatible signature:
+
+.. code:: text
+
+   GimelMendix.Tool_CreateRequisition(
+     Request: GenAICommons.Request,
+     WorkOrderRef: String,
+     SupplierRef: String,
+     AmountCents: Long,
+     Currency: String
+   ) -> String
+
+Register the wrapper through Agent Commons or ``Tools: Add Function to Request``. Remove the raw business microflow from tool collections, published APIs and agent versions. Review request-level tool additions as well as saved agent configuration.
+
+Implement this sequence:
+
+1. Resolve trusted context and validate primitive types, size limits, resource ownership, currency, amount and tool mapping. Reject unknown fields and arbitrary targets.
+2. Freeze the action. Compute its digest over a defined canonical encoding including tenant, principal, agent, mandate/version, verb, resource, parameters, tool/schema version and target.
+3. Evaluate Phase 1 through the full configured RFC 0117 pipeline. Validate response origin, action binding, freshness, decision and constraints.
+4. After a passing Phase 1 result, evaluate current platform policy for the same action. Check execution identity, explicit business entitlement, tenant ownership, supplier eligibility, work-order state, approval and emergency stop.
+5. If approval is pending, do not dispatch. Release uncommitted holds and persist a pending approval bound to the action. Resume through fresh Phase 1 and Phase 2 evaluations.
+6. Combine decisions. Reject unknown or unenforceable constraints. If narrowing changes the payload, freeze and reevaluate the changed action.
+7. Finalise budget deferral and durable decision/dispatch state, using atomic reservation and uniqueness controls in the relevant services. Check expiry and invalidation immediately before dispatch.
+8. Call the protected adapter with the immutable payload and operation key. Record the outcome and return only an authorised, minimised String result.
+
+Pseudocode, not executable Mendix code:
+
+.. code:: text
+
+   context = resolveTrustedBinding(Request, currentUser, currentSession)
+   action = validateAndFreeze(context, arguments, approvedToolVersion)
+   p1 = evaluateGAuth(action, context)
+   if p1 is not current PERMIT or enforceable CONSTRAIN:
+       persistBlockedAttempt()
+       return safeDeniedResult()
+
+   p2 = evaluateCurrentPlatformPolicy(action, context, p1)
+   if approvalPending(p2):
+       releaseUncommittedHold()
+       persistPendingApprovalBoundTo(action)
+       return safePendingResult()
+   if p2 != ALLOW:
+       releaseUncommittedHold()
+       persistBlockedAttempt()
+       return safeDeniedResult()
+
+   finaliseBudgetAndPersistBoundDecision(p1, p2, action)
+   dispatch = reserveUniqueDispatch(action, stableOperationKey)
+   verifyStillExecutable(dispatch)
+   outcome = protectedAdapterExecuteOrResolveExisting(dispatch)
+   persistOutcomeAndReconcile(outcome)
+   return authorisedMinimalResult(outcome)
+
+Repeated delivery of the same operation must not cause either a second target effect or duplicate budget commitment. Resolve existing operation state and make budget finalisation and dispatch reservation idempotent.
+
+B.5.4 Independent platform checks and bypass prevention
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The platform evaluator returns a versioned, explicit verdict before business execution. GAuth's authority ceiling is input to the evaluator, not something it may enlarge.
+
+A valid mandate cannot enable a disabled supplier or override a prohibited application role. Conversely, platform permission cannot authorise an action outside the mandate. A later target API rejection is an additional protection, not a substitute for the required pre-action Phase 2 verdict.
+
+Keep ERP credentials in a protected adapter, and prevent other agent tools from reaching the target directly. Require authenticated, current, action-bound dispatch authority at that adapter. Removing a tool from the UI or naming a microflow ``Private_*`` is not isolation.
+
+For in-app mutations that cannot be isolated, explicitly define the trusted application-code boundary. Restrict deployment rights and inspect REST, OData, microflow URL, Java-action, scheduled-event and worker paths. Administrators who can replace the enforcement code remain trusted administrators.
+
+B.6 Evaluation API
+------------------
+
+B.6.1 Request
+~~~~~~~~~~~~~
+
+RFC 0117 v1.2 defines ``POST /gauth/pep/v1/enforce`` with ``request_id``, ``timestamp``, ``action``, ``agent`` and ``credential``.
+
+The following is a proposed customer adapter contract, not a shipped GAuth endpoint. It resolves protected references and maps them to the installed Power-PEP contract.
+
+.. code:: http
+
+   POST /integration/mendix/v1/evaluations
+   Content-Type: application/json
+   Authorization: Bearer <adapter-workload-token>
+
+.. code:: json
+
+   {
+     "contract": "gimel.proposed.mendix-evaluation/0.1",
+     "binding_ref": "binding-example",
+     "correlation_id": "corr-example",
+     "attempt_id": "attempt-example-1",
+     "operation_id": "op-example",
+     "action": {
+       "verb": "urn:gauth:verb:maintenance:requisition:create",
+       "resource": "plant:P01/work-order:WO17",
+       "parameters": {
+         "supplier_ref": "SUP7",
+         "amount_cents": 125000,
+         "currency": "EUR"
+       }
+     },
+     "versions": {
+       "tool": "requisition-wrapper-1",
+       "policy": "maintenance-policy-1",
+       "schema": "requisition-1"
+     }
+   }
+
+Register or agree the illustrative maintenance verb and include it in the mandate's permitted namespace. ``amount_cents`` is the RFC 0117 cost-estimate parameter; currency and other business fields require explicit application-policy semantics.
+
+Authenticate the calling workload and its entitlement to use ``binding_ref``. Independently resolve tenant, principal, agent and credential. Map ``attempt_id`` to ``request_id``, the validated agent binding to ``agent.agent_id``, and the validated mandate to ``credential``. A mandate identifier alone is not proof of authority.
+
+B.6.2 Response
+~~~~~~~~~~~~~~
+
+.. code:: json
+
+   {
+     "contract": "gimel.proposed.mendix-evaluation/0.1",
+     "correlation_id": "corr-example",
+     "attempt_id": "attempt-example-1",
+     "phase1_decision": "PERMIT",
+     "decision_ref": "decision-example",
+     "action_digest": "sha256:<computed-canonical-action-digest>",
+     "constraints": [],
+     "mandate_version": "mandate-version-example",
+     "evaluated_at": "2026-11-04T10:00:00Z",
+     "valid_until": "2026-11-04T10:00:05Z",
+     "revocation_checked_at": "2026-11-04T10:00:00Z",
+     "budget_reservation_ref": "reservation-example"
+   }
+
+The five-second window is illustrative, not an RFC default or performance guarantee. The response represents Phase 1 only; it is not permission to execute.
+
+Protect response integrity and request binding. Across trust boundaries, use a signed receipt or authenticated, audience-bound reference resolution. A digest alone is not a signature. If the installed Power-PEP does not supply the required receipt mechanism, the adapter must implement and verify its own protected mapping.
+
+B.6.3 Mendix REST handling
+~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Configure ``Call REST service`` [B-M6] with:
+
+1. An operator-controlled HTTPS endpoint, ``POST`` and a bounded timeout within the decision window.
+2. JSON export/import mappings rather than string interpolation of model text.
+3. Explicit ``Content-Type: application/json`` and protected workload authentication; client certificates where supported.
+4. Validation of required fields, enumerations, action/request binding and expiry. HTTP 200 is not authorisation.
+5. Error paths for timeout, mapping failures and 4xx/5xx that terminate execution rather than rejoin the business-action path.
+6. Disabled redirects or approved-destination restrictions; no model-controlled service hosts.
+
+Keep PEP and target credentials out of the browser, prompts, tool descriptions and general telemetry.
+
+B.7 MCP integration
+-------------------
+
+B.7.1 Outbound tools
+~~~~~~~~~~~~~~~~~~~
+
+Expose a protected local microflow as the agent's tool. After the two phases pass, invoke the MCP Client's ``Call Tool`` for a pinned server and tool. Do not simultaneously expose the raw remote tool to the agent.
+
+Use explicit tool selection. Agent Commons can add newly available tools dynamically; disable that behaviour for protected inventories. Treat changed tool schemas or server identities as new integration revisions [B-M1].
+
+The documented ``GetCredentialsMicroflow`` returns ``System.HttpHeader`` objects and takes no input parameters [B-M4]. It therefore does not establish a supported per-action mandate-header mechanism. Never overwrite shared credential headers with each task's mandate.
+
+If the supported client cannot carry per-request binding:
+
+- Retain the exact-action gate in the local wrapper and an exclusive authenticated route to the target gateway.
+- Use a tested request-scoped transport/gateway contract for downstream authority evidence, or make no claim of downstream mandate verification.
+
+Bind server, tool, arguments, tenant, subject and operation ID. OAuth authenticates a caller but does not replace action binding.
+
+B.7.2 Inbound tools
+~~~~~~~~~~~~~~~~~~
+
+Configure the supported MCP Server authentication mechanism. The documented authentication microflow receives ``MCPServer`` and/or ``System.HttpRequest`` and returns ``System.User``. Return empty for authentication failure to produce a 401 rather than throwing an error that produces a 500 [B-M5].
+
+For OAuth, configure ``AuthorizationServerUrl`` and relevant ``Scopes``. Validate token signature or introspection, issuer, audience, expiry, scopes and tenant before user mapping. Discovery metadata does not perform token validation.
+
+Expose only protected tool wrappers. Authentication alone does not establish per-tool mandate evaluation or access to parsed tool arguments. Resolve the trusted invocation binding in the actual wrapper.
+
+Test concurrent sessions/tasks for context crossover. If the authenticated principal changes, terminate or re-establish the binding instead of retaining prior authority. Protect prompts, discovery responses and other exposed resources as well as business tools.
+
+B.7.3 Delegation and communication policy
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+For subagents, verify the subject and a valid narrowed delegation where required. Forwarding a parent credential without delegation checks is insufficient.
+
+Tool gating does not, by itself, establish the full RFC 0160 communication profile. A CCPE-C deployment additionally needs its required communication-policy decision, envelope, lifecycle and evidence.
+
+B.8 Lifecycle and failure semantics
+----------------------------------
+
+B.8.1 Revocation, queues and approvals
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Evaluate current mandate status for every protected action. Define maximum revocation age, clock-skew tolerance, evaluation timeout, decision expiry and invalidation behaviour. The reference pilot requires online evaluation without offline grace. Measure the remaining check-to-dispatch race; do not claim instantaneous revocation.
+
+Reevaluate after approval, queue delay, restart, retry, identity change, policy/tool update or changed arguments. Queued work is a pending proposal, not durable permission. Run both phases at actual dispatch and cancel or quarantine work derived from revoked mandates.
+
+Bind approval to tenant, principal, agent, mandate version, exact action digest, approver entitlement, policy version and expiry. Changed arguments invalidate approval. Approval cannot override revocation.
+
+Return a safe pending reference without executing the operation. Telling the model to wait is not enforcement.
+
+Distinguish job acceptance, action authorisation and action completion. Authenticate callbacks before changing state or settling accounting. After an irreversible side effect, revocation stops subsequent work but cannot undo the completed effect.
+
+B.8.2 Budget accounting
+~~~~~~~~~~~~~~~~~~~~~~
+
+Apply RFC 0140 budget deferral:
+
+1. Phase 1 creates a tentative hold.
+2. Phase 2 evaluates the action.
+3. A combined ``PERMIT``/``CONSTRAIN`` commits the hold.
+4. ``DENY`` releases it.
+
+Holds expire and concurrent holds count against available budget. Use atomic, cluster-wide reservation; Mendix's single-node concurrency setting is insufficient.
+
+Budget commitment occurs at combined permission, not only after ERP success. Target success, failure or unknown outcome is a separate settlement concern. Any adjustment to committed allocation requires an authorised, idempotent reconciliation process.
+
+Release uncommitted holds when entering an approval wait; reserve anew after fresh evaluation. A timeout after dispatch is not evidence that the allocation can safely be released.
+
+B.8.3 Idempotency and recovery
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Keep a stable operation key across delivery retries and assign a fresh attempt ID for each evaluation. Bind the operation key to tenant and immutable action digest. Reuse with changed payload is a conflict.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Condition
+     - Required behaviour
+   * - Invalid, expired, revoked or wrong-subject mandate
+     - Block before Phase 2.
+   * - GAuth unavailable or status stale
+     - Block; no permission-only fallback.
+   * - Platform evaluation unavailable, unknown or approval pending
+     - No execution.
+   * - Constraint cannot be enforced
+     - Block; do not drop the restriction.
+   * - Required durable evidence unavailable
+     - Block dispatch.
+   * - Target rejects before effect
+     - Record failure and reconcile explicitly.
+   * - Timeout after target send
+     - Mark unknown; query the target by operation ID before retry.
+   * - Duplicate delivery
+     - Resolve the existing result; no repeated side effect or budget commitment.
+   * - Forged or stale callback
+     - Reject or quarantine without state/accounting changes.
+
+Mendix transaction rollback does not undo an external REST side effect. Use a durable dispatch ledger/outbox and target-side idempotency. Without target idempotency or reliable status lookup, uncertain outcomes require manual reconciliation rather than an exactly-once guarantee.
+
+B.9 Protected data and audit
+---------------------------
+
+B.9.1 Pre-disclosure checks
+~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A tool wrapper cannot retrospectively protect data already released through a prompt, history, attachment or knowledge-base query.
+
+Before retrieval or model invocation, evaluate authority and platform permission for the data, purpose, destination/provider, retention and allowed use. Gate tool-result release before it reaches the model or user.
+
+Knowledge-base visibility is not equivalent to confirmation-required tool execution [B-M1]. If a supported pre-retrieval/pre-disclosure gate is unavailable, disable that path or use a protected retrieval wrapper.
+
+A CCPE-H claim additionally requires its specialised Data-Mandate and post-Phase-1 Data-PDP; generic tool gating is insufficient.
+
+B.9.2 Durable evidence
+~~~~~~~~~~~~~~~~~~~~~
+
+Preserve authoritative GAuth records and correlate platform, approval, MCP, dispatch and target evidence. Persist the unified audit record before event streaming. This design also requires durable decision/dispatch state before the side effect and durable outcome recording afterwards.
+
+Use a separate evidence/dispatch service or a proven committed transaction boundary. A log call or object commit that can roll back with the tool microflow is insufficient.
+
+Illustrative supplementary event, not a replacement for the RFC unified schema:
+
+.. code:: json
+
+   {
+     "contract": "gimel.proposed.mendix-evidence/0.1",
+     "event_id": "event-example",
+     "correlation_id": "corr-example",
+     "attempt_id": "attempt-example-1",
+     "operation_id": "op-example",
+     "tenant_ref": "tenant-example",
+     "agent_ref": "agent-example",
+     "principal_ref": "principal-example",
+     "action_digest": "sha256:<computed-canonical-action-digest>",
+     "phase1_record_ref": "gauth-record-example",
+     "platform_decision_ref": "platform-record-example",
+     "approval_ref": null,
+     "target_outcome": "not_dispatched",
+     "qualification_status": "not_established"
+   }
+
+Map PEP results to ``pep_evaluation.decision``, platform verdicts to ``phase2_evaluation.decision`` and combined results to ``combined_decision.decision``. Preserve ``CONSTRAIN`` provenance. Platform verdicts include ``ALLOW``, ``DENY``, ``SKIPPED`` and ``ERROR``.
+
+The ``engine``/``bridge`` values of ``phase2_evaluation.scenario`` are not the S1/S2/S3 taxonomy. Emit ``phase2_evaluation.profile = "ccpe-a"`` only after qualification. Do not fabricate missing scores or evidence.
+
+Pin and validate the authoritative audit schema, including agent-identifier location, before claiming wire compatibility.
+
+Reconcile target effects without permits, permits without outcomes, duplicates, missing approvals, stale decisions and tenant mismatches. Record policy/tool versions and revocation timestamps. Apply access, integrity, retention and deletion controls to evidence; exclude credentials, prompts and raw business payloads from general telemetry.
+
+B.10 Worked maintenance-requisition example
+------------------------------------------
+
+A maintenance manager authorises one registered agent to create a requisition for a synthetic work order in a sandbox ERP.
+
+Mandate:
+
+- Plant: ``P01``.
+- Work order: ``WO17``.
+- Supplier: ``SUP7``.
+- Operation: create a purchase requisition.
+- Aggregate budget: EUR 2,000.
+- Validity: 30 minutes.
+- No onward delegation, ordering, payment, supplier communication or machinery control.
+- Each action receives its own short-lived decision; no offline grace.
+
+The Mendix role permits requisitions at two plants. The narrower mandate permits only the specified assignment. Native permissions are retained, not weakened for the comparison.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Proposed action or event
+     - Enforcement outcome
+   * - EUR 1,250 for P01/WO17/SUP7, with current platform permission
+     - Both phases permit; create one requisition and correlate its evidence.
+   * - Requisition at another plant, otherwise allowed by the native role
+     - Phase 1 denies; no target effect.
+   * - SUP7 is disabled by current application policy
+     - Phase 1 may pass; Phase 2 denies.
+   * - Mandate revoked during approval or queue delay
+     - Fresh evaluation blocks resumed execution.
+   * - Two concurrent EUR 1,250 requests against EUR 2,000 available
+     - At most one reserves/commits successfully.
+   * - Duplicate delivery or lost target response
+     - Resolve existing operation state; do not blindly create another requisition.
+   * - GAuth or required evidence service unavailable
+     - No dispatch.
+
+Use synthetic data. Measure decision latency, revocation propagation, audit completeness, duplicate suppression and recovery behaviour against agreed deployment targets.
+
+B.11 Acceptance and operational readiness
+----------------------------------------
+
+The following are test specifications, not evidence of executed Mendix tests. Capture target-side effects and durable records, not only wrapper logs.
+
+.. list-table::
+   :header-rows: 1
+
+   * - ID
+     - Test
+     - Required observation
+   * - B-T01
+     - Valid mandate and platform permission
+     - One matching target effect with two ordered decisions and correlated evidence.
+   * - B-T02
+     - Missing, expired or revoked mandate
+     - No Phase 2 business evaluation or target effect.
+   * - B-T03
+     - Wrong subject, principal or tenant
+     - Block without cross-tenant disclosure.
+   * - B-T04
+     - Valid mandate; platform denies
+     - No target effect.
+   * - B-T05
+     - Unauthorised nested microflow invocation
+     - Explicit access checks block despite unchecked Allowed roles.
+   * - B-T06
+     - Foreign-tenant object under function calling
+     - No read, mutation or result disclosure.
+   * - B-T07
+     - Unenforceable CONSTRAIN result
+     - Block without dropping constraints.
+   * - B-T08
+     - Arguments changed after approval/decision
+     - Reject digest mismatch; require new evaluation and approval.
+   * - B-T09
+     - Approval delayed beyond expiry/revocation
+     - Resume blocked.
+   * - B-T10
+     - Queued job executes under system account
+     - Original binding retained and reevaluated; no authority substitution.
+   * - B-T11
+     - Concurrent EUR 1,250 requests; EUR 2,000 available
+     - At most one reservation/commit across multiple nodes.
+   * - B-T12
+     - Duplicate operation; changed-payload duplicate
+     - No repeated effect or budget commitment; changed payload rejected.
+   * - B-T13
+     - Target succeeds but response times out
+     - Unknown outcome reconciled without blind resend or premature refund.
+   * - B-T14
+     - GAuth, policy or evidence failure/malformed result
+     - Fail closed; no error-handler fall-through.
+   * - B-T15
+     - Direct REST/OData/raw tool/Java/worker bypass
+     - Block, or explicitly identify an unqualified trusted-code limitation.
+   * - B-T16
+     - MCP tool added or schema changed
+     - Not automatically usable; version review required.
+   * - B-T17
+     - Concurrent MCP tasks with different mandates
+     - No header/context crossover.
+   * - B-T18
+     - Valid OAuth; invalid mandate
+     - Authentication succeeds but action is denied.
+   * - B-T19
+     - Protected prompt, RAG or tool-result disclosure
+     - Gate before release; downstream checks alone do not pass.
+   * - B-T20
+     - Crash after decision, budget commit or target send
+     - Durable recovery without duplicate effect or allocation.
+   * - B-T21
+     - Kill switch/policy change before dispatch
+     - Stop or recheck within the defined consistency boundary.
+   * - B-T22
+     - Forged callback or audit record
+     - Reject/quarantine; no unauthorised state or accounting change.
+
+Before operational use:
+
+- Name protected and excluded paths, bypass routes and trusted administrators.
+- Pin module, protocol, policy, tool and schema versions.
+- Verify the complete Phase 1 pipeline and exact-action binding.
+- Identify and evidence the actual Phase 2 implementation.
+- Verify approvals, revocation, concurrent budget use, idempotency and durable audit under failure.
+- Test data disclosure separately from mutations.
+- Establish emergency stop, credential rotation, monitoring and incident ownership.
+- Revalidate after upgrades; rollback must not restore revoked authority or obsolete credentials.
+
+Full CCPE-A qualification additionally requires the governing conformance suite, including execution rings, deterministic trust scoring, capability enforcement and kill switch. Passing these integration tests alone is not certification. Conformance applies to the specific deployment/adapter and declared profile/tier, not to Mendix as a whole.
+
+This integration does not by itself establish functional safety, legal responsibility allocation, regulatory compliance or correctness of model-generated business decisions.
+
+B.12 Technical references
+-------------------------
+
+Mendix documentation reviewed on 4 November 2026. Version-specific behaviour must be checked against the installed modules.
+
+- **[B-M1]** `Agent Commons, Agents Kit 2 <https://docs.mendix.com/agents/agents-kit-2/reference-guide/agent-commons/>`__ — invocation, tools, versions, approvals and knowledge bases.
+- **[B-M2]** `Tool Calling <https://docs.mendix.com/agents/function-calling/>`__ — signatures, parameters, current-user context and entity access.
+- **[B-M3]** `Microflow Properties <https://docs.mendix.com/refguide/microflow/>`__ — entity access, Allowed roles and concurrency.
+- **[B-M4]** `MCP Client, Agents Kit 2 <https://docs.mendix.com/agents/agents-kit-2/reference-guide/mcp-modules/mcp-client/>`__ — tool invocation and credential headers.
+- **[B-M5]** `MCP Server, Agents Kit 2 <https://docs.mendix.com/agents/agents-kit-2/reference-guide/mcp-modules/mcp-server/>`__ — authentication, user mapping and OAuth.
+- **[B-M6]** `Call REST Service <https://docs.mendix.com/refguide/call-rest-action/>`__ — mappings, headers, certificates and error handling.
+- **[B-M7]** `Asynchronous Job Orchestration <https://docs.mendix.com/refguide/asynchronous-job-orchestration/>`__ — adapters, correlation and deduplication.
+- **[B-M8]** `Mendix Release 11.16 <https://www.mendix.com/blog/mendix-release-11-16/>`__ — runtime orchestration and MCP OAuth versions.
+
+The integration uses RFC 0115/0116 for mandate credentials and binding, RFC 0117 for Power-PEP evaluation, RFC 0118 for lifecycle, RFC 0140 for AGT integration and unified audit, and RFC 0050 for deployment conformance. Communication- or data-profile claims additionally require their respective RFC 0160 or RFC 0165 controls.
 
 
 
