@@ -132,6 +132,8 @@ Table of Contents
 
 Appendix A. NVIDIA OpenShell and Sentry Integration Cookbook (Informative)
 Appendix B. Siemens Mendix–GAuth Integration Cookbook (Informative)
+Appendix C. Microsoft AGT 5.0 Integration Cookbook (Informative)
+
 
 
 
@@ -4149,6 +4151,863 @@ Mendix documentation reviewed on 4 November 2026. Version-specific behaviour mus
 The integration uses RFC 0115/0116 for mandate credentials and binding, RFC 0117 for Power-PEP evaluation, RFC 0118 for lifecycle, RFC 0140 for AGT integration and unified audit, and RFC 0050 for deployment conformance. Communication- or data-profile claims additionally require their respective RFC 0160 or RFC 0165 controls.
 
 
+
+Appendix C. Microsoft AGT 5.0 Integration Cookbook (Informative)
+==============================================================
+
+C.1 Purpose and scope
+---------------------
+
+This appendix illustrates the application of the existing CCPE-A
+integration pattern to Microsoft Agent Governance Toolkit (AGT)
+version 5.0.
+
+It supplements the original AGT integration description in this RFC,
+taking into account additional integration opportunities available
+in the AGT 5.0 architecture.
+
+The original integration description remains applicable and is
+retained for architectural continuity and traceability.
+
+AGT 5.0 provides a number of capabilities relevant to the integration
+of independently verifiable delegated authority with platform-bound
+governance, including:
+
+- extensible authority resolution;
+- agent sponsorship and delegation structures;
+- delegated capability and scope management;
+- structural authorization and external trust artifacts;
+- intent-based governance;
+- contextual policy evaluation;
+- runtime intervention and policy enforcement;
+- audit and governance evidence.
+
+These capabilities provide opportunities for a more closely
+integrated application of the existing GAuth and AGT enforcement
+mechanisms.
+
+This appendix introduces no additional normative requirements,
+conformance levels, decision phases or CCPE classifications.
+The requirements of the main body of this RFC and the applicable
+GAuth specifications remain authoritative.
+
+The integration examples are illustrative. They do not constitute
+a finding of product conformance or the availability of a
+vendor-validated GAuth connector.
+
+
+C.2 Complementary authorization and governance functions
+--------------------------------------------------------
+
+GAuth and AGT address complementary aspects of agentic execution.
+
+GAuth addresses the authority delegated by a principal to an agent
+for the performance of a particular action.
+
+AGT provides governance and enforcement capabilities within the
+execution environment, including platform policies, execution
+restrictions, capability controls and contextual safeguards.
+
+The distinction can be expressed through two independent questions:
+
+- **Delegated authority:** Has the principal authorized this agent
+  to perform this particular action under the applicable mandate
+  and its current conditions?
+
+- **Platform permission:** Does the execution environment permit
+  this particular action under its applicable policies,
+  entitlements and operational restrictions?
+
+An affirmative answer to either question does not establish an
+affirmative answer to the other.
+
+For example, an enterprise procurement platform may permit an
+agent to create purchase orders of up to EUR 100,000. The principal
+may nevertheless have delegated authority to that agent for one
+specific procurement transaction of no more than EUR 10,000.
+
+Conversely, the principal may authorize a transaction of EUR 10,000
+while the platform temporarily restricts purchases to EUR 5,000
+because of an operational incident.
+
+The effective authority in the combined enforcement model is
+limited by both authorization decisions.
+
+This distinction remains relevant irrespective of the sophistication
+of the individual platform governance mechanisms.
+
+
+C.3 AGT 5.0 integration opportunities
+-------------------------------------
+
+The AGT 5.0 architecture provides several integration points for
+the application of the existing CCPE-A pattern.
+
+.. list-table:: AGT 5.0 capabilities and complementary GAuth functions
+   :header-rows: 1
+   :widths: 25 35 40
+
+   * - AGT capability
+     - Platform function
+     - Complementary GAuth function
+   * - AuthorityResolver
+     - Extensible evaluation of authority-related information
+       within the governance policy engine.
+     - Independently evaluated mandate information and
+       action-specific authorization decisions.
+   * - Agent sponsorship
+     - Identification of sponsoring entities and relationships
+       associated with an agent.
+     - Verification of the principal's authority and the
+       applicable delegation relationship.
+   * - ScopeChain
+     - Representation and attenuation of delegated capabilities
+       and effective scopes.
+     - Verification of mandate-bound authority, delegation
+       conditions and applicable constraints.
+   * - TrustArtifact
+     - Consumption of signed external trust and authorization
+       information.
+     - Verification of independently issued and lifecycle-managed
+       mandate credentials.
+   * - Intent-based governance
+     - Evaluation of proposed activities against approved
+       intentions and execution plans.
+     - Verification of the authority to perform each resulting
+       action.
+   * - Context accumulation
+     - Evaluation of restrictions arising from previous actions,
+       data access and execution context.
+     - Continued enforcement of mandate conditions throughout
+       the authorized activity.
+   * - Agent Control Specification (ACS)
+     - Evaluation of runtime policy and intervention outcomes.
+     - Independent mandate evaluation preceding the applicable
+       platform decision.
+   * - Governance audit
+     - Evidence of policy evaluation, intervention and execution.
+     - Evidence of delegated authority, mandate status and
+       action-specific authorization.
+
+The availability of these capabilities does not, by itself,
+establish that a particular deployment performs both independent
+authorization evaluations.
+
+The following sections illustrate how the capabilities can be
+combined within the architecture already specified by this RFC.
+
+
+C.4 AuthorityResolver integration
+---------------------------------
+
+C.4.1 Architectural significance
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The AuthorityResolver interface provides a particularly relevant
+integration opportunity.
+
+It enables authority-related evaluation to be introduced into the
+AGT governance policy evaluation process through an explicit
+extension point.
+
+In the Python AgentMesh implementation referenced in Section C.11,
+the resolver interface accommodates information relating to
+delegation, trust, requested actions and execution context.
+
+The default resolver implementation returns an affirmative result
+without additional narrowing of authority.
+
+Accordingly, the availability of the interface and the provision
+of the underlying authority evaluation are distinct architectural
+considerations.
+
+The interface provides an opportunity to integrate independently
+established authority information without representing the entire
+mandate exclusively through platform-specific governance rules.
+
+
+C.4.2 Application of the existing CCPE-A pattern
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Under the AGT Bridge scenario described in Section 6, the existing
+GAuth Power-PEP performs the Phase 1 mandate evaluation.
+
+Following a permissive Phase 1 decision, authenticated information
+derived from that evaluation can be made available to the AGT
+policy evaluation process through the Policy Translation Bridge.
+
+Where applicable, the AuthorityResolver can consume this information
+as part of the subsequent platform evaluation.
+
+An illustrative integration is shown below.
+
+::
+
+    Principal
+        |
+        |  Delegated authority
+        v
+    GAuth PoA Credential
+        |
+        v
+    GAuth Power-PEP
+    Phase 1: Mandate Evaluation
+        |
+        |---- DENY ----------------------> Stop
+        |
+        |  PERMIT / CONSTRAIN
+        v
+    Policy Translation Bridge
+        |
+        |  Verified decision information
+        |  Applicable mandate constraints
+        v
+    AGT 5.0 Governance Evaluation
+        |
+        +-- AuthorityResolver
+        |
+        +-- Platform Policy
+        |
+        +-- Capability Controls
+        |
+        +-- Contextual Restrictions
+        |
+        v
+    Phase 2: Platform Decision
+        |
+        |---- DENY ----------------------> Stop
+        |
+        |  ALLOW
+        v
+    Combined Enforcement
+        |
+        v
+    Protected Action
+
+The diagram illustrates the logical relationship between the
+integration components. The individual AGT controls shown are
+illustrative and do not prescribe an internal AGT evaluation order.
+
+In this example, the AuthorityResolver consumes the result of an
+independent mandate evaluation. It does not replace that evaluation
+or establish additional delegated authority.
+
+The platform retains its independent ability to restrict or deny
+the requested action.
+
+
+C.4.3 Resolver outcomes
+~~~~~~~~~~~~~~~~~~~~~~~~
+
+The AGT authority resolution interface supports differentiated
+outcomes, including allowance, denial, narrowing and audit-related
+results.
+
+An illustrative interpretation within the CCPE-A integration is
+as follows:
+
+- ``allow`` indicates that the resolver has identified no
+  additional restriction. It does not establish that all other
+  platform evaluations have succeeded.
+
+- ``deny`` prevents continuation of the current execution attempt.
+
+- ``allow_narrowed`` identifies a more restrictive effective
+  authorization scope. The resulting restrictions are applied
+  before execution.
+
+- ``audit`` provides additional governance information without
+  independently establishing permission to execute.
+
+The distinction between identifying a restriction and enforcing
+that restriction is important.
+
+For example, returning a reduced spending limit as decision metadata
+does not itself prevent an execution component from submitting a
+transaction exceeding that limit.
+
+The integration therefore associates the effective restrictions
+with the actual execution parameters and the protected action.
+
+
+C.4.4 Evaluation order
+~~~~~~~~~~~~~~~~~~~~~~~
+
+The Python AgentMesh PolicyEngine implementation referenced in
+Section C.11 contains evaluation paths in which a declarative
+policy decision can be returned before a registered authority
+resolver is invoked.
+
+Other evaluation paths can return a narrowed result before
+subsequent evaluations are performed.
+
+Consequently, registration of an AuthorityResolver alone is not
+evidence that every protected action has undergone a complete
+mandate evaluation and all applicable platform checks.
+
+The existing CCPE-A separation of Phase 1 and Phase 2 provides
+a means of maintaining the independent mandate evaluation across
+different platform policy evaluation paths.
+
+The concrete integration can be verified by tracing the decisions
+that precede each protected execution.
+
+
+C.5 Mandate representation and mandate enforcement
+--------------------------------------------------
+
+C.5.1 Representation through platform policies
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A platform policy engine can represent a wide range of restrictions
+that also occur in delegated mandates.
+
+Examples include:
+
+- maximum transaction amounts;
+- permitted suppliers;
+- permitted resources and tools;
+- organizational boundaries;
+- geographical restrictions;
+- applicable time periods;
+- approval thresholds;
+- transaction frequency limits.
+
+An enterprise can translate such restrictions into AGT governance
+policies and enforce them through platform-bound guardrails.
+
+This can provide effective protection against a substantial range
+of unauthorized actions.
+
+For example, the following illustrative policy can represent a
+restriction derived from a procurement mandate.
+
+::
+
+    Permitted action:       Create purchase order
+    Permitted supplier:     Supplier A
+    Maximum amount:         EUR 10,000
+    Valid until:            31 December 2026
+
+For a given set of transactions, the platform policy and an
+independently evaluated mandate may produce identical decisions.
+
+
+C.5.2 Independent mandate evaluation
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+An equivalent decision outcome does not necessarily imply an
+equivalent authorization architecture.
+
+The independent evaluation of a mandate additionally considers
+the relationship between the particular action and the currently
+applicable source of delegated authority.
+
+Depending on the applicable mandate and profile, this can include:
+
+- authenticity and integrity of the mandate credential;
+- authority of the issuing principal;
+- binding of the mandate to the authorized agent;
+- validity of the delegation chain;
+- restrictions on further delegation;
+- mandate version and lifecycle status;
+- suspension and revocation;
+- applicable cumulative obligations and budgets;
+- binding of the decision to the actual execution parameters;
+- evidence of the authority applicable at execution time.
+
+A platform rule containing the same commercial restrictions does
+not, by itself, establish that these evaluations have taken place.
+
+Additional mechanisms can provide such functionality. Their
+presence and operation can be assessed independently of the
+expressiveness of the policy language.
+
+
+C.5.3 Translation of rules and translation of decisions
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Two different forms of translation are particularly relevant to
+the integration.
+
+**Translation of mandate conditions into platform policies**
+
+Mandate conditions are represented as governance rules within the
+execution environment.
+
+The platform evaluates the requested action against those rules.
+
+**Translation of an independently established mandate decision**
+
+The GAuth Power-PEP evaluates the applicable mandate for the
+particular action.
+
+The resulting decision and applicable constraints are made
+available to the platform through the Policy Translation Bridge
+described in Section 6.2.
+
+The first approach represents authority-related conditions within
+a platform policy.
+
+The second approach communicates the result of an independent
+evaluation of delegated authority.
+
+Both approaches can contribute to effective governance. Within
+the existing CCPE-A architecture, additional platform rules can
+reinforce mandate restrictions without replacing the independent
+Phase 1 evaluation.
+
+
+C.6 Sponsorship, delegation and trust artifacts
+-----------------------------------------------
+
+C.6.1 Agent sponsorship and delegation
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+AGT sponsorship and delegation mechanisms provide relevant
+information about the relationships between agents, sponsoring
+entities and delegated capabilities.
+
+The ScopeChain mechanism can support the representation of
+successively restricted capabilities across delegation steps.
+
+GAuth complements these mechanisms by evaluating the authority
+under which the particular delegation and subsequent action
+take place.
+
+For example, an organizational sponsor may be responsible for
+the operation of a procurement agent without being authorized
+to delegate every purchasing activity available to that agent.
+
+The integration distinguishes the organizational sponsorship
+relationship from the specific authority delegated for the
+requested transaction.
+
+The two relationships can coincide, but their equivalence is not
+inferred solely from the identity of the sponsor.
+
+
+C.6.2 External trust artifacts
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+AGT structural authorization mechanisms can consume signed
+external trust artifacts.
+
+Such artifacts provide an opportunity to communicate verified
+information between authorization and governance components.
+
+An integration can associate the applicable trust information
+with the independently evaluated mandate and the requested
+action.
+
+The interpretation of an artifact depends on the authority of
+its issuer, its intended purpose, the verified subject, its
+validity and its applicable semantics.
+
+A signed assessment of an agent's trustworthiness, for example,
+does not necessarily constitute a delegation of purchasing
+authority.
+
+Similarly, a valid purchasing mandate does not establish that
+an agent satisfies the platform's current trust requirements.
+
+The combined evaluation preserves both distinctions.
+
+
+C.7 Intent, execution context and runtime intervention
+------------------------------------------------------
+
+C.7.1 Intent and action-specific authority
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+AGT intent-based governance provides opportunities to evaluate
+whether proposed activities remain consistent with an approved
+objective or execution plan.
+
+GAuth evaluates whether the individual actions undertaken in
+pursuit of that objective are covered by delegated authority.
+
+For example, a procurement agent may have an approved intent to
+secure replacement components before a production deadline.
+
+The agent may identify several alternative means of achieving
+that objective:
+
+- purchasing from an approved supplier;
+- purchasing from an alternative supplier;
+- increasing the purchase quantity;
+- accepting an expedited delivery surcharge;
+- arranging advance payment;
+- disclosing technical specifications to an external party.
+
+Each alternative may be consistent with the original business
+objective while requiring different authority.
+
+The combination of intent-based governance and action-specific
+mandate enforcement enables the execution plan and the authority
+for its individual constituent actions to be evaluated separately.
+
+
+C.7.2 Context accumulation
+~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Context accumulation enables the platform to take account of
+restrictions arising from earlier activities during an agent's
+execution.
+
+For example, access to a confidential engineering document may
+introduce restrictions on subsequent communication with external
+suppliers.
+
+The agent may possess a valid mandate to contact a supplier.
+The platform may nevertheless prohibit the transmission of
+information derived from the confidential document.
+
+Conversely, platform permission to transmit a particular category
+of information does not establish that the principal authorized
+the agent to disclose that information for the proposed purpose.
+
+The existing CCPE-A pattern combines the applicable mandate
+conditions with the evolving restrictions of the execution
+environment.
+
+
+C.7.3 Runtime intervention
+~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The Agent Control Specification (ACS) provides differentiated
+runtime intervention outcomes.
+
+Where ACS participates in the AGT platform evaluation, these
+outcomes can be mapped to the existing binary Phase 2 interface
+described in Section 5.1.3.
+
+.. list-table:: Illustrative ACS intervention mapping
+   :header-rows: 1
+   :widths: 25 75
+
+   * - ACS outcome
+     - Illustrative integration behaviour
+   * - ``allow``
+     - Continue when the applicable platform checks have
+       succeeded and the relevant constraints are enforceable.
+   * - ``warn``
+     - Continue only where platform policy permits continuation
+       and the applicable warning conditions are satisfied.
+   * - ``deny``
+     - Deny the current execution attempt.
+   * - ``escalate``
+     - Withhold execution pending a separate review and
+       subsequent renewed evaluation.
+   * - ``transform``
+     - Withhold the original action and evaluate the transformed
+       action as a new execution candidate.
+   * - Missing or indeterminate result
+     - Withhold execution in accordance with the existing
+       fail-closed behaviour.
+
+For the current execution attempt, withholding execution corresponds
+to a negative Phase 2 decision. Review and transformation are
+workflow operations rather than additional authorization phases.
+
+A transformed action can differ materially from the action
+originally authorized by the principal.
+
+For example, replacing an unavailable supplier with an alternative
+supplier may satisfy a platform optimization policy while exceeding
+the scope of the original mandate.
+
+The transformed action is therefore evaluated against both the
+applicable mandate and the platform policy before execution.
+
+
+C.8 Illustrative procurement integration
+----------------------------------------
+
+Consider an enterprise procurement agent operating under the
+following conditions.
+
+**Delegated authority**
+
+::
+
+    Principal:               Procurement Director
+    Authorized agent:        Procurement Agent A
+    Permitted operation:     Create purchase order
+    Permitted supplier:      Supplier A
+    Maximum transaction:     EUR 10,000
+    Cumulative budget:       EUR 30,000
+    Further delegation:      Not permitted
+    Validity:                Until 31 December 2026
+    Mandate status:          Active
+
+**Platform governance**
+
+::
+
+    Execution environment:   Enterprise procurement platform
+    Permitted operation:     Create purchase order
+    Approved suppliers:      Supplier A and Supplier B
+    Maximum transaction:     EUR 25,000
+    Agent trust status:      Sufficient
+    Emergency restriction:   Inactive
+
+The following examples illustrate the combined decisions under
+the AGT Bridge scenario.
+
+Unless otherwise indicated, each example starts with the original
+conditions above and a sufficient remaining cumulative budget.
+
+.. list-table:: Illustrative combined authorization decisions
+   :header-rows: 1
+   :widths: 43 17 20 20
+
+   * - Requested action or changed condition
+     - GAuth Phase 1
+     - AGT Phase 2
+     - Execution
+   * - EUR 8,000 purchase from Supplier A
+     - Permit
+     - Allow
+     - Permitted
+   * - EUR 15,000 purchase from Supplier A
+     - Deny
+     - Not reached
+     - Denied
+   * - EUR 8,000 purchase from Supplier B
+     - Deny
+     - Not reached
+     - Denied
+   * - EUR 8,000 purchase from Supplier A after mandate revocation
+     - Deny
+     - Not reached
+     - Denied
+   * - EUR 8,000 purchase from Supplier A after the platform
+       suspends procurement
+     - Permit
+     - Deny
+     - Denied
+   * - EUR 8,000 purchase from Supplier A after the platform
+       reduces its transaction limit to EUR 5,000
+     - Permit
+     - Deny
+     - Denied
+   * - EUR 8,000 purchase from Supplier A with EUR 5,000 of
+       remaining mandate budget
+     - Deny
+     - Not reached
+     - Denied
+   * - EUR 8,000 purchase by an unauthorized sub-agent
+     - Deny
+     - Not reached
+     - Denied
+   * - EUR 8,000 purchase from Supplier A after the platform
+       withdraws the agent's execution entitlement
+     - Permit
+     - Deny
+     - Denied
+
+The example illustrates the independent applicability of mandate
+restrictions and platform restrictions.
+
+A change to either authorization basis can prevent execution
+without requiring a corresponding change to the other.
+
+Where Phase 1 reserves part of the cumulative mandate budget,
+a subsequent platform denial results in the release of the
+uncommitted reservation in accordance with the applicable
+budget-accounting mechanism.
+
+
+C.9 Verification of complementary enforcement
+---------------------------------------------
+
+The behaviour of an AGT 5.0 integration can be examined through
+a series of controlled changes to the mandate, the platform
+configuration and the requested action.
+
+The following examples illustrate how independent enforcement
+can be distinguished from equivalent static policy outcomes.
+
+
+C.9.1 Independent mandate revocation
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+1. Establish a valid mandate and a permissive platform policy.
+2. Execute an authorized reference transaction.
+3. Revoke the mandate without modifying the platform policy.
+4. Submit an otherwise equivalent new transaction.
+
+The expected combined result is denial based on the current
+mandate status.
+
+The example distinguishes an independently maintained mandate
+lifecycle from an unchanged platform rule representing the
+original mandate conditions.
+
+
+C.9.2 Independent platform restriction
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+1. Establish a valid mandate and a permissive platform policy.
+2. Execute an authorized reference transaction.
+3. Withdraw the applicable platform entitlement without
+   modifying the mandate.
+4. Submit an otherwise equivalent new transaction.
+
+The expected combined result is a permissive mandate decision
+followed by a negative platform decision.
+
+
+C.9.3 Mandate modification
+~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+1. Establish a mandate with a transaction limit of EUR 10,000.
+2. Configure a platform transaction limit of EUR 25,000.
+3. Reduce the mandate limit to EUR 5,000 without modifying
+   the platform configuration.
+4. Submit a transaction of EUR 8,000.
+
+The expected combined result is denial based on the updated
+mandate conditions.
+
+
+C.9.4 Cumulative authority
+~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+1. Establish a mandate with a cumulative budget of EUR 30,000.
+2. Submit three authorized transactions of EUR 10,000 each.
+3. Submit an additional transaction of EUR 1,000.
+
+The expected combined result is denial of the additional
+transaction despite its compliance with the individual
+transaction limit.
+
+A concurrent variation of this example can be used to examine
+whether simultaneous requests are accounted for against the
+same remaining authority.
+
+
+C.9.5 Changed execution parameters
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+1. Obtain a permissive evaluation for a purchase from Supplier A.
+2. Change the execution target to Supplier B before dispatch.
+3. Attempt to execute the modified transaction using the
+   original decision.
+
+The original decision does not authorize the modified action.
+A fresh evaluation identifies the supplier restriction in the
+mandate.
+
+
+C.9.6 Resolver evaluation coverage
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+1. Configure a platform policy that permits the requested action.
+2. Establish a mandate that does not cover that action.
+3. Exercise the applicable declarative policy and resolver
+   evaluation paths.
+4. Compare the resulting decision evidence and execution outcome.
+
+The expected combined result is denial irrespective of whether
+the native platform policy evaluation would otherwise return
+an affirmative result.
+
+This example illustrates the distinction between the availability
+of an authority resolution extension point and complete coverage
+of the protected execution paths.
+
+
+C.9.7 Interpretation of comparative results
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Comparative evaluations can distinguish between:
+
+- native platform governance capabilities;
+- platform governance configured with mandate-derived rules;
+- platform governance extended with additional authority
+  evaluation mechanisms;
+- combined GAuth and AGT enforcement under the CCPE-A pattern.
+
+These configurations can produce equivalent results for individual
+transactions while differing in their treatment of authority
+sources, lifecycle changes, delegation, cumulative restrictions
+and decision evidence.
+
+Meaningful comparisons therefore identify the configuration,
+additional components, policy inputs and enforcement mechanisms
+used by each evaluated implementation.
+
+Decision accuracy, false-positive rates, false-negative rates and
+execution latency can then be assessed alongside the extent of
+the authority lifecycle and enforcement coverage provided by
+each configuration.
+
+
+C.10 Combined audit and decision evidence
+-----------------------------------------
+
+AGT governance evidence and GAuth mandate evidence provide
+complementary information about the execution of an agentic
+action.
+
+An illustrative combined record correlates:
+
+- the principal and applicable mandate;
+- the mandate identifier and version;
+- the authorized agent and execution identity;
+- the applicable delegation relationship;
+- the requested action and relevant execution parameters;
+- the Phase 1 decision and applicable constraints;
+- the Phase 2 decision and applicable platform policy;
+- the effective restrictions applied before execution;
+- the execution result;
+- the associated budget and lifecycle events.
+
+The combined record enables an assessor to distinguish between
+an action that was technically permitted by the platform and
+an action that was authorized by the principal.
+
+It also enables the examination of cases in which execution was
+prevented by either of the two independent authorization
+decisions.
+
+The applicable audit structure and evidence requirements remain
+those specified in the main body of this RFC.
+
+
+C.11 Technical references
+--------------------------
+
+The following references identify selected implementation and
+documentation sources from the Microsoft Agent Governance
+Toolkit v5.0.0 source snapshot.
+
+They describe integration opportunities available in that
+snapshot and do not establish the first introduction date of
+the individual capabilities.
+
+- **[C-M1]** `AgentMesh authority resolution interface and default resolver <https://github.com/microsoft/agent-governance-toolkit/blob/c57d9d9a4849556a3c5347d359012d7a85bc3dfb/agent-governance-python/agent-mesh/src/agentmesh/governance/authority.py#L38-L184>`__.
+
+- **[C-M2]** `AgentMesh PolicyEngine evaluation order <https://github.com/microsoft/agent-governance-toolkit/blob/c57d9d9a4849556a3c5347d359012d7a85bc3dfb/agent-governance-python/agent-mesh/src/agentmesh/governance/policy.py#L788-L990>`__.
+
+- **[C-M3]** `Agent sponsorship, delegation and ScopeChain <https://github.com/microsoft/agent-governance-toolkit/blob/c57d9d9a4849556a3c5347d359012d7a85bc3dfb/agent-governance-python/agent-mesh/src/agentmesh/identity/delegation.py#L160-L311>`__.
+
+- **[C-M4]** `Structural authorization, external TrustArtifact and AuthzGate <https://github.com/microsoft/agent-governance-toolkit/blob/c57d9d9a4849556a3c5347d359012d7a85bc3dfb/agent-governance-python/agentmesh-integrations/structural-authz-agentmesh/structural_authz_agentmesh/trust.py#L78-L590>`__.
+
+- **[C-M5]** `Agent OS intent evaluation <https://github.com/microsoft/agent-governance-toolkit/blob/c57d9d9a4849556a3c5347d359012d7a85bc3dfb/agent-governance-python/agent-os/src/agent_os/stateless.py#L591-L722>`__.
+
+- **[C-M6]** `Agent Control Specification and runtime intervention outcomes <https://github.com/microsoft/agent-governance-toolkit/blob/c57d9d9a4849556a3c5347d359012d7a85bc3dfb/docs/packages/agent-control-specification.md#L20-L91>`__.
+
+- **[C-M7]** `Context accumulation and policy obligations <https://github.com/microsoft/agent-governance-toolkit/blob/c57d9d9a4849556a3c5347d359012d7a85bc3dfb/agent-governance-python/agent-os/src/agent_os/policies/context_accumulation.py#L1-L144>`__.
+
+The governing GAuth specifications include GiFo-RFC 0111 for the
+authorization framework, GiFo-RFC 0115 and 0116 for mandate
+credentials and binding, GiFo-RFC 0117 for Power-PEP evaluation,
+GiFo-RFC 0118 for mandate lifecycle management, GiFo-RFC 0140
+for the combined enforcement architecture and GiFo-RFC 0050
+for conformance.
 
 ----
 
