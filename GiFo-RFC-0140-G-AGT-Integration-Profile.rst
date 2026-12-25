@@ -5,10 +5,10 @@ GiFo-RFC 0140: G-AGT Integration Profile - Combined Credential- and Platform-bou
 :Document: GiFo-Request for Comments: 0140
 :Authors: G. Wehberg, C. Pinkel and the Architecture Working Group of Gimel Foundation
 :Organization: Gimel Foundation gGmbH i.G.
-:Obsoletes: 1.2.2 (16. October 2026)
+:Obsoletes: 1.2.3 (4. November 2026)
 :Category: Standards Track
-:Version: 1.2.3 (for review)
-:Date: 4 November 2026
+:Version: 1.2.4 (for review)
+:Date: 25 December 2026
 
 Abstract
 ========
